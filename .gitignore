@@ -1,0 +1,39 @@
+# .NET / IDE
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+TestResults/
+**/TestResults/
+*.user
+*.suo
+*.rsuser
+*.nupkg
+*.snupkg
+artifacts/
+coverage/
+coverage.*
+
+# Configuracion local y secretos
+.env
+.env.*
+!.env.example
+appsettings.Development.local.json
+appsettings.*.local.json
+secrets/
+**/secrets/
+*.pfx
+*.p12
+*.key
+*.pem
+*.kubeconfig
+kubeconfig
+
+# Temporales
+*.log
+*.tmp
+.tmp-*.json
+*.bak
+.DS_Store
+Thumbs.db
