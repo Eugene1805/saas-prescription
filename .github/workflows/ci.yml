@@ -22,7 +22,7 @@ env:
 
 jobs:
   build-and-test:
-    name: Build and test (.NET 10)
+    name: Build, unit and multi-Postgres integration tests (.NET 10)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,8 +46,11 @@ jobs:
       - name: Build solution
         run: dotnet build Saas.Prescription.sln --configuration Release --no-restore
 
-      - name: Run tests
-        run: dotnet test Saas.Prescription.sln --configuration Release --no-build --verbosity normal
+      - name: Run unit tests
+        run: dotnet test tests/Prescription.UnitTests/Prescription.UnitTests.csproj --configuration Release --no-build --verbosity normal
+
+      - name: Run multi-instance PostgreSQL integration tests (Testcontainers)
+        run: dotnet test tests/Prescription.IntegrationTests/Prescription.IntegrationTests.csproj --configuration Release --no-build --verbosity normal
 
   docker-build:
     name: Docker build verification
@@ -72,25 +75,148 @@ jobs:
             --tag "${IMAGE_NAME}:${GITHUB_SHA}" \
             .
 
-      - name: Verify container health endpoints and non-root user
+      - name: Verify container health probes and Newman suite across multi-tenant PostgreSQL instances
         run: |
-          docker run -d --rm --name saas-prescription-ci \
+          set -euo pipefail
+          DB_NAMES=(
+            "saas-prescription-ci-norte-db"
+            "saas-prescription-ci-valle-db"
+          )
+
+          cleanup() {
+            local status=$?
+            if [ "${status}" -ne 0 ]; then
+              if docker ps -a --format '{{.Names}}' | grep -qx 'saas-prescription-ci'; then
+                echo "=== saas-prescription-ci logs ==="
+                docker logs saas-prescription-ci || true
+              fi
+              for db in "${DB_NAMES[@]}"; do
+                if docker ps -a --format '{{.Names}}' | grep -qx "${db}"; then
+                  echo "=== ${db} logs ==="
+                  docker logs "${db}" || true
+                fi
+              done
+            fi
+            docker rm -f saas-prescription-ci "${DB_NAMES[@]}" >/dev/null 2>&1 || true
+            docker network rm saas-prescription-ci-net >/dev/null 2>&1 || true
+            if [ -n "${CI_KEY_DIR:-}" ] && [ -d "${CI_KEY_DIR}" ]; then
+              rm -rf "${CI_KEY_DIR}" || true
+            fi
+          }
+          trap cleanup EXIT
+
+          NORTE_PASS=$(openssl rand -hex 16)
+          VALLE_PASS=$(openssl rand -hex 16)
+          CI_KEY_DIR=$(mktemp -d)
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${CI_KEY_DIR}/jwt-private.pem" >/dev/null 2>&1
+          openssl pkey -in "${CI_KEY_DIR}/jwt-private.pem" -pubout -out "${CI_KEY_DIR}/jwt-public.pem" >/dev/null 2>&1
+          CI_JWT_PUBLIC_PEM=$(cat "${CI_KEY_DIR}/jwt-public.pem")
+
+          docker network create saas-prescription-ci-net
+
+          start_pg() {
+            local name="$1"
+            local db="$2"
+            local user="$3"
+            local pass="$4"
+            docker run -d \
+              --name "${name}" \
+              --network saas-prescription-ci-net \
+              -e "POSTGRES_DB=${db}" \
+              -e "POSTGRES_USER=${user}" \
+              -e "POSTGRES_PASSWORD=${pass}" \
+              postgres:17-alpine
+          }
+
+          wait_pg() {
+            local name="$1"
+            local db="$2"
+            local user="$3"
+            local pass="$4"
+            local ready=0
+            for i in $(seq 1 45); do
+              if docker exec "${name}" pg_isready -h 127.0.0.1 -p 5432 -U "${user}" -d "${db}" >/dev/null 2>&1 && \
+                 docker exec -e "PGPASSWORD=${pass}" "${name}" psql -h 127.0.0.1 -p 5432 -U "${user}" -d "${db}" -tAc "SELECT 1" 2>/dev/null | grep -qx 1; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "${ready}" -ne 1 ]; then
+              echo "PostgreSQL container ${name} did not become ready on TCP 5432 within 45s"
+              exit 1
+            fi
+          }
+
+          start_pg "saas-prescription-ci-norte-db" "vital_prescription_norte" "vital_prescription_norte" "${NORTE_PASS}"
+          start_pg "saas-prescription-ci-valle-db" "vital_prescription_valle" "vital_prescription_valle" "${VALLE_PASS}"
+
+          wait_pg "saas-prescription-ci-norte-db" "vital_prescription_norte" "vital_prescription_norte" "${NORTE_PASS}"
+          wait_pg "saas-prescription-ci-valle-db" "vital_prescription_valle" "vital_prescription_valle" "${VALLE_PASS}"
+
+          docker run -d \
+            --name saas-prescription-ci \
+            --network saas-prescription-ci-net \
             --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
-            -p 8080:8080 \
+            -p 127.0.0.1:8080:8080 \
+            -e ASPNETCORE_ENVIRONMENT=Development \
+            -e TenantDatabases__Connections__10000000-0000-0000-0000-000000000001="Host=saas-prescription-ci-norte-db;Port=5432;Database=vital_prescription_norte;Username=vital_prescription_norte;Password=${NORTE_PASS}" \
+            -e TenantDatabases__Connections__10000000-0000-0000-0000-000000000002="Host=saas-prescription-ci-valle-db;Port=5432;Database=vital_prescription_valle;Username=vital_prescription_valle;Password=${VALLE_PASS}" \
+            -e Jwt__Issuer=saas-identity \
+            -e Jwt__Audience=vital-saas \
+            -e Jwt__PublicKeyPem="${CI_JWT_PUBLIC_PEM}" \
+            -e Ports__Http=8080 \
+            -e Platform__Mode=Local \
+            -e PrescriptionAuthority__Mode=Local \
+            -e ClinicalAccess__Mode=Local \
+            -e SeedDemoData=true \
+            -e OpenApi__Enabled=true \
             "${IMAGE_NAME}:${GITHUB_SHA}"
-          trap 'docker rm -f saas-prescription-ci >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 15); do
-            if curl -fsS http://localhost:8080/health/live >/dev/null 2>&1; then
+
+          api_ready=0
+          for i in $(seq 1 45); do
+            if [ "$(docker inspect -f '{{.State.Running}}' saas-prescription-ci 2>/dev/null || echo false)" != "true" ]; then
+              echo "saas-prescription-ci exited unexpectedly during startup"
+              exit 1
+            fi
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+              api_ready=1
               break
             fi
             sleep 1
           done
-          curl -fsS http://localhost:8080/health/live
-          echo ""
-          curl -fsS http://localhost:8080/health/ready
-          echo ""
+          if [ "${api_ready}" -ne 1 ]; then
+            echo "saas-prescription-ci did not pass /health/ready within 45s"
+            exit 1
+          fi
+
           test "$(docker exec saas-prescription-ci id -u)" -ne 0
+          curl -fsS http://127.0.0.1:8080/health/live
+          echo ""
+          curl -fsS http://127.0.0.1:8080/health/ready
+          echo ""
+          curl -fsS http://127.0.0.1:8080/health
+          echo ""
+          curl -fsS http://127.0.0.1:8080/openapi/v1.json >/dev/null
+
+          node "${GITHUB_WORKSPACE}/tests/postman/mint-rs256-tokens.mjs" \
+            --private-key "${CI_KEY_DIR}/jwt-private.pem" \
+            --base-url "http://saas-prescription-ci:8080" \
+            --out "${CI_KEY_DIR}/newman-env.json"
+
+          docker run --rm \
+            --network saas-prescription-ci-net \
+            -v "${GITHUB_WORKSPACE}/tests/postman:/etc/newman:ro" \
+            -v "${CI_KEY_DIR}/newman-env.json:/etc/newman-env.json:ro" \
+            postman/newman:alpine \
+            run /etc/newman/Vital.Prescription.postman_collection.json \
+            --working-dir /etc/newman \
+            -e /etc/newman-env.json
+
+          VALLE_PRESCRIPTIONS=$(docker exec -e "PGPASSWORD=${VALLE_PASS}" saas-prescription-ci-valle-db psql -h 127.0.0.1 -p 5432 -U vital_prescription_valle -d vital_prescription_valle -tAc "SELECT COUNT(*) FROM prescription.prescriptions;")
+          echo "VALLE_PRESCRIPTIONS=${VALLE_PRESCRIPTIONS}"
+          [ "${VALLE_PRESCRIPTIONS}" = "0" ]
 
       - name: Save validated image artifact (main push only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
