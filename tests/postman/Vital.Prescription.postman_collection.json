@@ -1,0 +1,612 @@
+{
+  "info": {
+    "name": "Vital - saas-prescription (PRESCRIPTION-02)",
+    "_postman_id": "9f8b7c6d-1234-4567-89ab-000000000001",
+    "description": "Suite CU-07, CU-10, CU-14, plantilla HTML e idempotencia multi-tenant sobre PostgreSQL 17 y JWT RS256.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Health check y PostgreSQL",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Health retorna 200 Healthy con DB conectada en GMT-6', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.service).to.eql('saas-prescription');",
+              "  pm.expect(json.status).to.eql('Healthy');",
+              "  pm.expect(json.database).to.eql('Connected');",
+              "  pm.expect(json.timestampGmt6).to.match(/-06:00$/);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+    },
+    {
+      "name": "01b. Liveness probe (/health/live)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Liveness retorna 200 Healthy sin depender de DB', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.probe).to.eql('live');",
+              "  pm.expect(json.scope).to.eql('process-only');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/health/live" }
+    },
+    {
+      "name": "01c. Readiness probe (/health/ready)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Readiness retorna 200 Healthy con PostgreSQL Connected', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.probe).to.eql('ready');",
+              "  pm.expect(json.scope).to.eql('database');",
+              "  pm.expect(json.database).to.eql('Connected');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/health/ready" }
+    },
+    {
+      "name": "02. Documento OpenAPI v1 documenta Prescription completo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('OpenAPI v1 documenta todas las rutas de CU-07', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const spec = pm.response.json();",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions');",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions/{prescriptionId}');",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions/{prescriptionId}/html');",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions/{prescriptionId}/issue');",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions/{prescriptionId}/cancel');",
+              "  pm.expect(spec.paths).to.have.property('/v1/prescriptions/{prescriptionId}/cancel-and-duplicate');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/openapi/v1.json" }
+    },
+    {
+      "name": "03. Sin token JWT rechazado (401)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Endpoint protegido sin token responde 401', () => {",
+              "  pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{baseUrl}}/v1/prescriptions" }
+    },
+    {
+      "name": "04. CU-10: AdminClinica bloqueado en prescripciones (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('AdminClinica recibe 403 FORBIDDEN_PRESCRIPTION_ROLE', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_PRESCRIPTION_ROLE');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminNorteToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "05. CU-10: Auxiliar bloqueada en prescripciones (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Auxiliar recibe 403 FORBIDDEN_PRESCRIPTION_ROLE', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_PRESCRIPTION_ROLE');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{auxNorteToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "06. CU-10: SuperAdmin bloqueado en prescripciones (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('SuperAdmin recibe 403 FORBIDDEN_PRESCRIPTION_ROLE', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_PRESCRIPTION_ROLE');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{superAdminToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "07. CU-15: Clinica Valle suspendida bloqueada (403 TENANT_SUSPENDED)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Clinica suspendida devuelve 403 TENANT_SUSPENDED', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('TENANT_SUSPENDED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{mendozaValleToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "08. CU-07: Dra. Mendoza lista receta semilla RX-2026-0001 de PAT-0101 (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dra. Mendoza lista receta semilla RX-2026-0001', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.total).to.be.at.least(1);",
+              "  const seed = json.items.find(x => x.folio === 'RX-2026-0001');",
+              "  pm.expect(seed).to.be.an('object');",
+              "  pm.expect(seed.status).to.eql('EMITIDA');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{mendozaToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions?recordId=35000000-0000-0000-0000-000000000101"
+      }
+    },
+    {
+      "name": "09. CU-07: Dr. Salazar crea borrador en PAT-0102 (201 BORRADOR)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dr. Salazar guarda borrador en PAT-0102', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('BORRADOR');",
+              "  pm.environment.set('salazarDraftId', json.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{salazarToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"patientId\":\"30000000-0000-0000-0000-000000000102\",\"recordId\":\"35000000-0000-0000-0000-000000000102\",\"encounterId\":\"40000000-0000-0000-0000-000000000103\",\"items\":[{\"medication\":\"Metformina 850 mg\",\"dose\":\"1 tableta\",\"frequency\":\"Cada 12 horas\",\"duration\":\"30 dias\",\"notes\":\"Tomar con alimentos\"}],\"generalInstructions\":\"Control glucemico en 4 semanas.\"}"
+        },
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "10. CU-07 A1 / CU-14: Dr. Salazar sin cedula ni permiso no puede emitir (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Emision rechazada por falta de atribucion/permiso CU-14', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('PRESCRIPTION_PERMISSION_REQUIRED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{salazarToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{salazarDraftId}}/issue"
+      }
+    },
+    {
+      "name": "11. CU-08 A2: Dra. Mendoza bloqueada en borrador privado de otro autor (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Borrador privado ajeno responde 403 FORBIDDEN_PRIVATE_DRAFT', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_PRIVATE_DRAFT');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{mendozaToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions/{{salazarDraftId}}"
+      }
+    },
+    {
+      "name": "12. CU-07: Dra. Mendoza crea borrador vacio en PAT-0101 (201 BORRADOR)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Borrador vacio creado en BORRADOR', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('BORRADOR');",
+              "  pm.environment.set('mendozaDraftId', json.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"patientId\":\"30000000-0000-0000-0000-000000000101\",\"recordId\":\"35000000-0000-0000-0000-000000000101\",\"encounterId\":\"40000000-0000-0000-0000-000000000102\",\"items\":[],\"generalInstructions\":\"\"}"
+        },
+        "url": "{{baseUrl}}/v1/prescriptions"
+      }
+    },
+    {
+      "name": "13. CU-07 A2: Emision de borrador sin medicamentos rechazada (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Borrador sin medicamentos completos responde 400 INVALID_RX_ITEMS', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().code).to.eql('INVALID_RX_ITEMS');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/issue"
+      }
+    },
+    {
+      "name": "14a. CU-07: Dra. Mendoza edita borrador propio agregando medicamento (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Borrador actualizado en BORRADOR', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('BORRADOR');",
+              "  pm.expect(json.items.length).to.eql(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"items\":[{\"medication\":\"Atorvastatina 20 mg tableta\",\"dose\":\"1 tableta\",\"frequency\":\"Cada 24 horas (noche)\",\"duration\":\"30 dias\",\"notes\":\"No suspender\"}],\"generalInstructions\":\"Dieta baja en grasas saturadas.\"}"
+        },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}"
+      }
+    },
+    {
+      "name": "14b. CU-07: Dra. Mendoza emite receta con atribucion registrada (200 EMITIDA)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Receta emitida con snapshot de atribucion y fecha GMT-6', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('EMITIDA');",
+              "  pm.expect(json.authorLicenseCode).to.eql('CED-FICT-4012');",
+              "  pm.expect(json.issuedAtGmt6).to.match(/-06:00$/);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{mendozaToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/issue"
+      }
+    },
+    {
+      "name": "15. CU-07 A3: Edicion ordinaria de receta EMITIDA bloqueada (409 RX_IMMUTABLE)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Receta emitida es inmutable ante edicion ordinaria', () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().code).to.eql('RX_IMMUTABLE');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"items\":[{\"medication\":\"Otro\",\"dose\":\"1\",\"frequency\":\"2\",\"duration\":\"3\",\"notes\":null}],\"generalInstructions\":\"Cambio indebido\"}"
+        },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}"
+      }
+    },
+    {
+      "name": "16. CU-07 / CU-08: Tratante consulta HTML formal de receta emitida (200 text/html)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Plantilla HTML devuelve EMITIDA y cedula ficticia en text/html', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html');",
+              "  const html = pm.response.text();",
+              "  pm.expect(html).to.include('CED-FICT-4012');",
+              "  pm.expect(html).to.include('Atorvastatina 20 mg tableta');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{salazarToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/html"
+      }
+    },
+    {
+      "name": "17. CU-07: Especialista ajeno no puede anular receta de otro autor (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Solo el autor puede anular su receta emitida', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_RX_AUTHOR');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{salazarToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"reason\":\"Intento ajeno\"}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/cancel"
+      }
+    },
+    {
+      "name": "18. CU-07 A4: Anular sin motivo obligatorio rechazado (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Anular sin motivo responde 400 CANCELLATION_REASON_REQUIRED', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().code).to.eql('CANCELLATION_REASON_REQUIRED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"reason\":\"   \"}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/cancel"
+      }
+    },
+    {
+      "name": "19. CU-07: Anular y duplicar crea nuevo BORRADOR y marca ANULADA (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Anular y duplicar conserva original ANULADA y crea nuevo BORRADOR', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.idempotentReplay).to.eql(false);",
+              "  pm.expect(json.cancelledPrescription.status).to.eql('ANULADA');",
+              "  pm.expect(json.cancelledPrescription.cancellationReason).to.eql('Ajuste terapeutico de dosis');",
+              "  pm.expect(json.duplicatedDraft.status).to.eql('BORRADOR');",
+              "  pm.expect(json.duplicatedDraft.duplicatedFromPrescriptionId).to.eql(pm.environment.get('mendozaDraftId'));",
+              "  pm.environment.set('duplicatedDraftId', json.duplicatedDraft.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "postman-retry-key-1" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"reason\":\"Ajuste terapeutico de dosis\"}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/cancel-and-duplicate"
+      }
+    },
+    {
+      "name": "20. CU-07: Reintento idempotente con misma Idempotency-Key evita duplicacion (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reintento devuelve el mismo borrador con idempotentReplay=true', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.idempotentReplay).to.eql(true);",
+              "  pm.expect(json.duplicatedDraft.id).to.eql(pm.environment.get('duplicatedDraftId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{mendozaToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "postman-retry-key-1" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"reason\":\"Ajuste terapeutico de dosis\"}" },
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/cancel-and-duplicate"
+      }
+    },
+    {
+      "name": "21. CU-07: HTML tras anulacion muestra banner visible RECETA ANULADA",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Plantilla HTML exhibe aviso de anulacion y motivo', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const html = pm.response.text();",
+              "  pm.expect(html).to.include('RECETA ANULADA');",
+              "  pm.expect(html).to.include('Ajuste terapeutico de dosis');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{mendozaToken}}" }],
+        "url": "{{baseUrl}}/v1/prescriptions/{{mendozaDraftId}}/html"
+      }
+    }
+  ]
+}
