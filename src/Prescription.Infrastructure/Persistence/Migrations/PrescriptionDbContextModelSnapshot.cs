@@ -277,6 +277,33 @@ namespace Prescription.Infrastructure.Persistence.Migrations
                     b.ToTable("prescription_items", "prescription");
                 });
 
+            modelBuilder.Entity("Prescription.Infrastructure.Persistence.TenantMetadataRow", b =>
+                {
+                    b.Property<int>("SingletonId")
+                        .HasColumnType("integer")
+                        .HasColumnName("singleton_id");
+
+                    b.Property<string>("InitialProvisioningRequestId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("initial_provisioning_request_id");
+
+                    b.Property<DateTimeOffset>("InitializedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("initialized_at_utc");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("SingletonId");
+
+                    b.ToTable("tenant_metadata", "prescription", t =>
+                        {
+                            t.HasCheckConstraint("ck_prescription_tenant_metadata_singleton", "singleton_id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Prescription.Domain.Entities.PrescriptionAuditEvent", b =>
                 {
                     b.HasOne("Prescription.Domain.Entities.Prescription", null)
