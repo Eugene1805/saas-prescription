@@ -5,25 +5,6 @@ using Prescription.Infrastructure.Persistence;
 
 namespace Prescription.Infrastructure.Integrations;
 
-public sealed class PrescriptionAuthorityOptions
-{
-    public const string SectionName = "PrescriptionAuthority";
-
-    public string Mode { get; set; } = "Local";
-    public List<LocalPrescriberConfig> Specialists { get; set; } = [];
-}
-
-public sealed class LocalPrescriberConfig
-{
-    public Guid TenantId { get; set; }
-    public Guid AccountId { get; set; }
-    public bool Active { get; set; } = true;
-    public bool CanPrescribe { get; set; }
-    public string? LicenseCode { get; set; }
-    public string? Title { get; set; }
-    public string? Specialty { get; set; }
-}
-
 internal sealed class LocalPrescriberAuthorityAdapter(IOptionsMonitor<PrescriptionAuthorityOptions> optionsMonitor)
     : IPrescriberAuthorityPort
 {

@@ -11,6 +11,7 @@ COPY tests/Prescription.IntegrationTests/Prescription.IntegrationTests.csproj te
 RUN dotnet restore Saas.Prescription.sln
 
 COPY src/ src/
+COPY protos/ protos/
 COPY tests/ tests/
 RUN dotnet build Saas.Prescription.sln --configuration Release --no-restore
 
