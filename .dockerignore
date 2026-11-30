@@ -2,7 +2,6 @@
 .gitignore
 .gitattributes
 .github
-.editorconfig
 .vs
 .vscode
 .idea
@@ -10,9 +9,8 @@
 **/obj
 **/TestResults
 docs
-tests
+tests/postman
 *.md
-*.sln
 .env
 .env.*
 appsettings.*.local.json
