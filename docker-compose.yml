@@ -1,0 +1,86 @@
+services:
+  prescription-norte-db:
+    image: postgres:17-alpine
+    container_name: vital-prescription-norte-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_NORTE_DB:-vital_prescription_norte}
+      POSTGRES_USER: ${POSTGRES_NORTE_USER:-vital_prescription_norte}
+      POSTGRES_PASSWORD: ${POSTGRES_NORTE_PASSWORD:?Set POSTGRES_NORTE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5448:5432"
+    volumes:
+      - prescription_norte_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_NORTE_USER:-vital_prescription_norte} -d ${POSTGRES_NORTE_DB:-vital_prescription_norte}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prescription-valle-db:
+    image: postgres:17-alpine
+    container_name: vital-prescription-valle-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_VALLE_DB:-vital_prescription_valle}
+      POSTGRES_USER: ${POSTGRES_VALLE_USER:-vital_prescription_valle}
+      POSTGRES_PASSWORD: ${POSTGRES_VALLE_PASSWORD:?Set POSTGRES_VALLE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5449:5432"
+    volumes:
+      - prescription_valle_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_VALLE_USER:-vital_prescription_valle} -d ${POSTGRES_VALLE_DB:-vital_prescription_valle}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prescription-aurora-db:
+    image: postgres:17-alpine
+    container_name: vital-prescription-aurora-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_AURORA_DB:-vital_prescription_aurora}
+      POSTGRES_USER: ${POSTGRES_AURORA_USER:-vital_prescription_aurora}
+      POSTGRES_PASSWORD: ${POSTGRES_AURORA_PASSWORD:?Set POSTGRES_AURORA_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5450:5432"
+    volumes:
+      - prescription_aurora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_AURORA_USER:-vital_prescription_aurora} -d ${POSTGRES_AURORA_DB:-vital_prescription_aurora}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prescription-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vital-prescription-api
+    depends_on:
+      prescription-norte-db:
+        condition: service_healthy
+      prescription-valle-db:
+        condition: service_healthy
+      prescription-aurora-db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      TenantDatabases__Connections__10000000-0000-0000-0000-000000000001: Host=prescription-norte-db;Port=5432;Database=${POSTGRES_NORTE_DB:-vital_prescription_norte};Username=${POSTGRES_NORTE_USER:-vital_prescription_norte};Password=${POSTGRES_NORTE_PASSWORD:?Set POSTGRES_NORTE_PASSWORD in .env}
+      TenantDatabases__Connections__10000000-0000-0000-0000-000000000002: Host=prescription-valle-db;Port=5432;Database=${POSTGRES_VALLE_DB:-vital_prescription_valle};Username=${POSTGRES_VALLE_USER:-vital_prescription_valle};Password=${POSTGRES_VALLE_PASSWORD:?Set POSTGRES_VALLE_PASSWORD in .env}
+      TenantDatabases__Connections__10000000-0000-0000-0000-000000000003: Host=prescription-aurora-db;Port=5432;Database=${POSTGRES_AURORA_DB:-vital_prescription_aurora};Username=${POSTGRES_AURORA_USER:-vital_prescription_aurora};Password=${POSTGRES_AURORA_PASSWORD:?Set POSTGRES_AURORA_PASSWORD in .env}
+      Jwt__Issuer: saas-identity
+      Jwt__Audience: vital-saas
+      Jwt__PublicKeyPem: ${JWT_PUBLIC_KEY_PEM:?Set JWT_PUBLIC_KEY_PEM in .env}
+      Jwt__PublicKeyPemPath: ${JWT_PUBLIC_KEY_PEM_PATH:-}
+      Ports__Http: 8080
+      Platform__Mode: ${PLATFORM_MODE:-Local}
+      PrescriptionAuthority__Mode: ${PRESCRIPTION_AUTHORITY_MODE:-Local}
+      ClinicalAccess__Mode: ${CLINICAL_ACCESS_MODE:-Local}
+      SeedDemoData: ${SEED_DEMO_DATA:-false}
+      OpenApi__Enabled: ${OPENAPI_ENABLED:-true}
+    ports:
+      - "127.0.0.1:8086:8080"
+
+volumes:
+  prescription_norte_pgdata:
+  prescription_valle_pgdata:
+  prescription_aurora_pgdata:

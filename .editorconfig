@@ -11,6 +11,9 @@ indent_size = 2
 [*.{cs,csx}]
 indent_size = 4
 
+[**/Migrations/*.cs]
+generated_code = true
+
 [*.{csproj,props,targets,slnx,sln}]
 indent_size = 2
 
