@@ -10,6 +10,7 @@ public sealed class PrescriptionDbContext(DbContextOptions<PrescriptionDbContext
     public DbSet<DomainPrescription> Prescriptions => Set<DomainPrescription>();
     public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
     public DbSet<PrescriptionAuditEvent> AuditEvents => Set<PrescriptionAuditEvent>();
+    public DbSet<TenantMetadataRow> TenantMetadata => Set<TenantMetadataRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

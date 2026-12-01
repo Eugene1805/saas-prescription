@@ -1,5 +1,7 @@
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Prescription.Application.Features.Cancel;
 using Prescription.Application.Features.CancelAndDuplicate;
 using Prescription.Application.Features.CreateDraft;
@@ -16,6 +18,7 @@ using Prescription.Infrastructure.Persistence;
 using Prescription.Infrastructure.Persistence.Repositories;
 using Prescription.Infrastructure.Persistence.Tenancy;
 using Prescription.Infrastructure.Security;
+using Saas.Contracts.IdentityDirectory.V1;
 
 namespace Prescription.Infrastructure;
 
@@ -44,10 +47,13 @@ public static class DependencyInjection
         services.AddSingleton(JwtPublicKeyMaterial.Create(jwtOptions));
 
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.SectionName));
-        services.Configure<PrescriptionAuthorityOptions>(configuration.GetSection(PrescriptionAuthorityOptions.SectionName));
+        var authoritySection = configuration.GetSection(PrescriptionAuthorityOptions.SectionName);
+        services.Configure<PrescriptionAuthorityOptions>(authoritySection);
+        var authorityOptions = authoritySection.Get<PrescriptionAuthorityOptions>() ?? new PrescriptionAuthorityOptions();
         services.Configure<ClinicalAccessOptions>(configuration.GetSection(ClinicalAccessOptions.SectionName));
         services.Configure<TenantDatabasesOptions>(configuration.GetSection(TenantDatabasesOptions.SectionName));
 
+        services.AddSingleton<PostgreSqlTlsTrustResolver>();
         services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
         services.AddSingleton<TenantDataSourcePool>();
         services.AddSingleton<ITenantPrescriptionDbContextFactory, NpgsqlTenantPrescriptionDbContextFactory>();
@@ -58,7 +64,32 @@ public static class DependencyInjection
         services.AddSingleton<IPrescriptionHtmlRenderer, PrescriptionHtmlRenderer>();
         services.AddScoped<IPrescriptionRepository, EfPrescriptionRepository>();
         services.AddScoped<ITenantAccessStatePort, LocalTenantAccessStateAdapter>();
-        services.AddScoped<IPrescriberAuthorityPort, LocalPrescriberAuthorityAdapter>();
+
+        if (string.Equals(authorityOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        {
+            var serviceKey = authorityOptions.ResolveInternalServiceKey();
+            if (string.IsNullOrWhiteSpace(serviceKey) ||
+                Encoding.UTF8.GetByteCount(serviceKey) < 32)
+            {
+                throw new InvalidOperationException(
+                    "PrescriptionAuthority:InternalServiceKey (o InternalServiceKeyFilePath) debe tener al menos 32 bytes UTF-8 cuando PrescriptionAuthority:Mode=Grpc.");
+            }
+
+            services.AddSingleton(sp =>
+            {
+                var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("IdentityDirectoryGrpcChannel");
+                var channel = GrpcTlsChannelFactory.CreateChannel(
+                    authorityOptions.GrpcAddress,
+                    authorityOptions.ServerCaCertificatePath,
+                    logger);
+                return new IdentityDirectoryService.IdentityDirectoryServiceClient(channel);
+            });
+            services.AddScoped<IPrescriberAuthorityPort, GrpcPrescriberAuthorityAdapter>();
+        }
+        else
+        {
+            services.AddScoped<IPrescriberAuthorityPort, LocalPrescriberAuthorityAdapter>();
+        }
         services.AddScoped<IClinicalPrescriptionAccessPort, LocalClinicalPrescriptionAccessAdapter>();
         services.AddScoped<PrescriptionDbInitializer>();
 
