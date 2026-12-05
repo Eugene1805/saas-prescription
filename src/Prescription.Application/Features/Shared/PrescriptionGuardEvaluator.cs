@@ -7,7 +7,8 @@ namespace Prescription.Application.Features.Shared;
 
 public sealed record ValidatedPrescriptionActor(
     Guid TenantId,
-    PrescriberAuthority Authority);
+    PrescriberAuthority Authority,
+    string? ClinicDisplayName);
 
 public sealed class PrescriptionGuardEvaluator(
     ITenantAccessStatePort tenantAccessStatePort,
@@ -44,20 +45,19 @@ public sealed class PrescriptionGuardEvaluator(
         }
 
         return Result<ValidatedPrescriptionActor>.Success(
-            new ValidatedPrescriptionActor(tenantDecision.Value, authority));
+            new ValidatedPrescriptionActor(tenantDecision.Value, authority, tenantState.ClinicDisplayName));
     }
 
     public async Task<Result<ClinicalPrescriptionAccessDecision>> ValidateClinicalAccessAsync(
-        Guid tenantId,
-        Guid specialistAccountId,
+        ValidatedPrescriptionActor actor,
         Guid patientId,
         Guid recordId,
         Guid encounterId,
         CancellationToken cancellationToken)
     {
         var decision = await clinicalAccessPort.EvaluateEncounterAccessAsync(
-            tenantId,
-            specialistAccountId,
+            actor.TenantId,
+            actor.Authority.AccountId,
             patientId,
             recordId,
             encounterId,
@@ -69,6 +69,6 @@ public sealed class PrescriptionGuardEvaluator(
             return Result<ClinicalPrescriptionAccessDecision>.Failure(accessResult.Error!);
         }
 
-        return Result<ClinicalPrescriptionAccessDecision>.Success(decision);
+        return Result<ClinicalPrescriptionAccessDecision>.Success(decision with { ClinicDisplayName = actor.ClinicDisplayName ?? decision.ClinicDisplayName });
     }
 }

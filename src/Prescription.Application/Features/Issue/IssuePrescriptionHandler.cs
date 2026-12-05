@@ -42,8 +42,7 @@ public sealed class IssuePrescriptionHandler(
         }
 
         var clinicalResult = await guardEvaluator.ValidateClinicalAccessAsync(
-            validatedActor.TenantId,
-            actor.AccountId,
+            validatedActor,
             rx.PatientId,
             rx.RecordId,
             rx.EncounterId,
@@ -55,7 +54,7 @@ public sealed class IssuePrescriptionHandler(
 
         var itemsOverride = command.Items is not null ? PrescriptionDto.ToDraftItems(command.Items) : null;
         var issueResult = rx.Issue(
-            actor,
+            actor with { FullName = validatedActor.Authority.FullName ?? actor.FullName },
             validatedActor.Authority,
             clinicalResult.Value,
             clock.UtcNow,

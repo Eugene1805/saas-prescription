@@ -9,4 +9,5 @@ public sealed record PrescriberAuthority(
     string? LicenseCode,
     string? Title,
     string? Specialty,
-    bool IsServiceAvailable = true);
+    bool IsServiceAvailable = true,
+    string? FullName = null);

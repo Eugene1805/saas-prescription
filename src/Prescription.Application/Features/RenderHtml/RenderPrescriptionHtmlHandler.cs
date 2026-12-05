@@ -38,8 +38,7 @@ public sealed class RenderPrescriptionHtmlHandler(
         }
 
         var clinicalResult = await guardEvaluator.ValidateClinicalAccessAsync(
-            tenantId,
-            actor.AccountId,
+            actorValidation.Value,
             rx.PatientId,
             rx.RecordId,
             rx.EncounterId,

@@ -39,8 +39,7 @@ public sealed class CreatePrescriptionDraftHandler(
 
         var validatedActor = actorValidation.Value;
         var clinicalResult = await guardEvaluator.ValidateClinicalAccessAsync(
-            validatedActor.TenantId,
-            actor.AccountId,
+            validatedActor,
             command.PatientId,
             command.RecordId,
             command.EncounterId,
