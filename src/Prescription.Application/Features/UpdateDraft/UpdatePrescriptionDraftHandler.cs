@@ -42,8 +42,7 @@ public sealed class UpdatePrescriptionDraftHandler(
         }
 
         var clinicalResult = await guardEvaluator.ValidateClinicalAccessAsync(
-            tenantId,
-            actor.AccountId,
+            actorValidation.Value,
             rx.PatientId,
             rx.RecordId,
             rx.EncounterId,

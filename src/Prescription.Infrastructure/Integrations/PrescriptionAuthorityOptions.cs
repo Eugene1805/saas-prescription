@@ -7,7 +7,7 @@ public sealed class PrescriptionAuthorityOptions
     public const string SectionName = "PrescriptionAuthority";
 
     public string Mode { get; set; } = "Local";
-    public string GrpcAddress { get; set; } = "https://identity-api:8090";
+    public string GrpcAddress { get; set; } = "https://identity-api:8082";
     public string ServerCaCertificatePath { get; set; } = string.Empty;
     public string InternalServiceKey { get; set; } = string.Empty;
     public string InternalServiceKeyFilePath { get; set; } = string.Empty;

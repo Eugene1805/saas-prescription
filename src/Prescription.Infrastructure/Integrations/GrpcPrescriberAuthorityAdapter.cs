@@ -57,7 +57,7 @@ internal sealed class GrpcPrescriberAuthorityAdapter(
             if (!Guid.TryParse(response.TenantId, out var parsedTenantId) ||
                 !Guid.TryParse(response.SpecialistId, out var parsedSpecialistId) ||
                 parsedTenantId != tenantId ||
-                parsedSpecialistId != accountId)
+                parsedSpecialistId != accountId || string.IsNullOrWhiteSpace(response.FullName))
             {
                 logger.LogWarning(
                     "IdentityDirectory devolvio identificadores incompatibles para TenantId={TenantId}, AccountId={AccountId}. Aplicando fallo cerrado.",
@@ -89,9 +89,9 @@ internal sealed class GrpcPrescriberAuthorityAdapter(
                 LicenseCode: licenseCode,
                 Title: title,
                 Specialty: specialty,
-                IsServiceAvailable: true);
+                IsServiceAvailable: true, FullName: response.FullName);
         }
-        catch (RpcException ex) when (ex.StatusCode is StatusCode.NotFound or StatusCode.FailedPrecondition)
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested && ex.StatusCode is StatusCode.NotFound or StatusCode.FailedPrecondition)
         {
             if (ex.StatusCode == StatusCode.FailedPrecondition)
             {
@@ -103,7 +103,7 @@ internal sealed class GrpcPrescriberAuthorityAdapter(
 
             return NotFoundAuthority(tenantId, accountId);
         }
-        catch (RpcException ex)
+        catch (RpcException ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(
                 ex,
