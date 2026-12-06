@@ -61,8 +61,7 @@ public sealed class CancelAndDuplicatePrescriptionHandler(
         }
 
         var clinicalResult = await guardEvaluator.ValidateClinicalAccessAsync(
-            tenantId,
-            actor.AccountId,
+            actorValidation.Value,
             original.PatientId,
             original.RecordId,
             original.EncounterId,

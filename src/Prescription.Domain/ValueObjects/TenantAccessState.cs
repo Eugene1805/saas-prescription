@@ -11,7 +11,9 @@ public sealed record TenantAccessState(
     Guid TenantId,
     TenantOperationalState State,
     bool IsFound,
-    bool IsAvailable = true)
+    bool IsAvailable = true,
+    bool MayAuthenticate = true,
+    string? ClinicDisplayName = null)
 {
-    public bool MayOperateClinical => IsAvailable && IsFound && State == TenantOperationalState.ACTIVA;
+    public bool MayOperateClinical => IsAvailable && IsFound && MayAuthenticate && State == TenantOperationalState.ACTIVA;
 }

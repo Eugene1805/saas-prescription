@@ -18,6 +18,8 @@ using Prescription.Infrastructure.Persistence;
 using Prescription.Infrastructure.Persistence.Repositories;
 using Prescription.Infrastructure.Persistence.Tenancy;
 using Prescription.Infrastructure.Security;
+using Saas.Contracts.PlatformIdentity.V1;
+using Saas.Contracts.ClinicalAccess.V1;
 using Saas.Contracts.IdentityDirectory.V1;
 
 namespace Prescription.Infrastructure;
@@ -26,7 +28,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddPrescriptionInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
         if (!string.IsNullOrWhiteSpace(jwtSection["SigningKey"]))
@@ -51,7 +54,17 @@ public static class DependencyInjection
         services.Configure<PrescriptionAuthorityOptions>(authoritySection);
         var authorityOptions = authoritySection.Get<PrescriptionAuthorityOptions>() ?? new PrescriptionAuthorityOptions();
         services.Configure<ClinicalAccessOptions>(configuration.GetSection(ClinicalAccessOptions.SectionName));
-        services.Configure<TenantDatabasesOptions>(configuration.GetSection(TenantDatabasesOptions.SectionName));
+        var databasesSection = configuration.GetSection(TenantDatabasesOptions.SectionName);
+        services.Configure<TenantDatabasesOptions>(databasesSection);
+        if (isProduction)
+        {
+            services.AddOptions<TenantDatabasesOptions>()
+                .Validate(options => options.RequireVerifyFull && options.EnforceDestinationPolicy &&
+                    options.ExpectedDatabaseName == TenantDatabasesOptions.DefaultDatabaseName &&
+                    options.ExpectedUsername == TenantDatabasesOptions.DefaultUsername,
+                    "Production requires VerifyFull and the service-private PostgreSQL destination.")
+                .ValidateOnStart();
+        }
 
         services.AddSingleton<PostgreSqlTlsTrustResolver>();
         services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
@@ -63,9 +76,17 @@ public static class DependencyInjection
         services.AddSingleton<IClockPort, SystemClockAdapter>();
         services.AddSingleton<IPrescriptionHtmlRenderer, PrescriptionHtmlRenderer>();
         services.AddScoped<IPrescriptionRepository, EfPrescriptionRepository>();
-        services.AddScoped<ITenantAccessStatePort, LocalTenantAccessStateAdapter>();
+        if (InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.IsIntegrated(configuration, "Platform", isProduction))
+        {
+            InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.Register(services, configuration, "Platform");
+            services.AddScoped<ITenantAccessStatePort, GrpcTenantAccessStateAdapter>();
+        }
+        else
+        {
+            services.AddScoped<ITenantAccessStatePort, LocalTenantAccessStateAdapter>();
+        }
 
-        if (string.Equals(authorityOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        if (InternalGrpcClient<IdentityDirectoryService.IdentityDirectoryServiceClient>.IsIntegrated(configuration, "PrescriptionAuthority", isProduction))
         {
             var serviceKey = authorityOptions.ResolveInternalServiceKey();
             if (string.IsNullOrWhiteSpace(serviceKey) ||
@@ -90,7 +111,15 @@ public static class DependencyInjection
         {
             services.AddScoped<IPrescriberAuthorityPort, LocalPrescriberAuthorityAdapter>();
         }
-        services.AddScoped<IClinicalPrescriptionAccessPort, LocalClinicalPrescriptionAccessAdapter>();
+        if (InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.IsIntegrated(configuration, "ClinicalAccess", isProduction))
+        {
+            InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.Register(services, configuration, "ClinicalAccess");
+            services.AddScoped<IClinicalPrescriptionAccessPort, GrpcClinicalPrescriptionAccessAdapter>();
+        }
+        else
+        {
+            services.AddScoped<IClinicalPrescriptionAccessPort, LocalClinicalPrescriptionAccessAdapter>();
+        }
         services.AddScoped<PrescriptionDbInitializer>();
 
         services.AddScoped<PrescriptionGuardEvaluator>();
