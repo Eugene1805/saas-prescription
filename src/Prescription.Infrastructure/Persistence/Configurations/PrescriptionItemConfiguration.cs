@@ -14,6 +14,7 @@ internal sealed class PrescriptionItemConfiguration : IEntityTypeConfiguration<P
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(x => x.PrescriptionId).HasColumnName("prescription_id").IsRequired();
         builder.Property(x => x.SortOrder).HasColumnName("sort_order").IsRequired();
+        builder.Property(x => x.MedicationCatalogId).HasColumnName("medication_catalog_id");
         builder.Property(x => x.Medication).HasColumnName("medication").HasMaxLength(200).IsRequired();
         builder.Property(x => x.Dose).HasColumnName("dose").HasMaxLength(120).IsRequired();
         builder.Property(x => x.Frequency).HasColumnName("frequency").HasMaxLength(120).IsRequired();

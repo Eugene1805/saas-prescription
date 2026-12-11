@@ -2,12 +2,14 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 using Prescription.Application.Features.Cancel;
 using Prescription.Application.Features.CancelAndDuplicate;
 using Prescription.Application.Features.CreateDraft;
 using Prescription.Application.Features.GetById;
 using Prescription.Application.Features.Issue;
 using Prescription.Application.Features.List;
+using Prescription.Application.Features.Medications;
 using Prescription.Application.Features.RenderHtml;
 using Prescription.Application.Features.Shared;
 using Prescription.Application.Features.UpdateDraft;
@@ -15,6 +17,7 @@ using Prescription.Application.Ports;
 using Prescription.Infrastructure.Html;
 using Prescription.Infrastructure.Integrations;
 using Prescription.Infrastructure.Persistence;
+using Prescription.Infrastructure.Persistence.Global;
 using Prescription.Infrastructure.Persistence.Repositories;
 using Prescription.Infrastructure.Persistence.Tenancy;
 using Prescription.Infrastructure.Security;
@@ -76,6 +79,22 @@ public static class DependencyInjection
         services.AddSingleton<IClockPort, SystemClockAdapter>();
         services.AddSingleton<IPrescriptionHtmlRenderer, PrescriptionHtmlRenderer>();
         services.AddScoped<IPrescriptionRepository, EfPrescriptionRepository>();
+
+        var globalConnectionString = configuration.GetConnectionString("PrescriptionGlobalDb");
+        if (!string.IsNullOrWhiteSpace(globalConnectionString))
+        {
+            services.AddDbContext<GlobalMedicationCatalogDbContext>(options =>
+                options.UseNpgsql(
+                    globalConnectionString,
+                    npgsql => npgsql.MigrationsHistoryTable(
+                        GlobalMedicationCatalogDbContext.MigrationsHistoryTableName,
+                        GlobalMedicationCatalogDbContext.SchemaName)));
+            services.AddScoped<IGlobalMedicationCatalogRepository, EfGlobalMedicationCatalogRepository>();
+        }
+        else
+        {
+            services.AddSingleton<IGlobalMedicationCatalogRepository, InMemoryGlobalMedicationCatalogRepository>();
+        }
         if (InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.IsIntegrated(configuration, "Platform", isProduction))
         {
             InternalGrpcClient<TenantAccessService.TenantAccessServiceClient>.Register(services, configuration, "Platform");
@@ -131,6 +150,9 @@ public static class DependencyInjection
         services.AddScoped<CancelPrescriptionHandler>();
         services.AddScoped<CancelAndDuplicatePrescriptionHandler>();
         services.AddScoped<RenderPrescriptionHtmlHandler>();
+        services.AddScoped<SearchMedicationsHandler>();
+        services.AddScoped<CreateMedicationHandler>();
+        services.AddScoped<UpdateMedicationStatusHandler>();
 
         return services;
     }

@@ -256,6 +256,10 @@ namespace Prescription.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("medication");
 
+                    b.Property<Guid?>("MedicationCatalogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("medication_catalog_id");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

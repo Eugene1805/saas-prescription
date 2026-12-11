@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Prescription.Application.Ports;
 using Prescription.Domain.Entities;
+using Prescription.Infrastructure.Persistence.Global;
 using Prescription.Infrastructure.Persistence.Tenancy;
 using DomainPrescription = Prescription.Domain.Entities.Prescription;
 
@@ -11,7 +13,8 @@ public sealed class PrescriptionDbInitializer(
     ITenantPrescriptionDbContextFactory tenantDbContextFactory,
     ITenantDatabaseMigratorPort tenantDatabaseMigrator,
     ITenantConnectionResolver tenantConnectionResolver,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IServiceProvider serviceProvider)
 {
     public static readonly Guid NorteTenantId = Guid.Parse("10000000-0000-0000-0000-000000000001");
     public static readonly Guid ValleTenantId = Guid.Parse("10000000-0000-0000-0000-000000000002");
@@ -50,6 +53,19 @@ public sealed class PrescriptionDbInitializer(
         bool isProduction,
         CancellationToken cancellationToken = default)
     {
+        var globalDb = serviceProvider.GetService<GlobalMedicationCatalogDbContext>();
+        if (globalDb is not null)
+        {
+            await globalDb.Database.MigrateAsync(cancellationToken);
+            if (!await globalDb.Medications.AnyAsync(cancellationToken))
+            {
+                await globalDb.Medications.AddRangeAsync(
+                    GlobalMedicationCatalogSeed.CreateInitialCatalog(),
+                    cancellationToken);
+                await globalDb.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         foreach (var tenantId in tenantConnectionResolver.ListConfiguredTenantIds())
         {
             await tenantDatabaseMigrator.EnsureMigratedAsync(tenantId, cancellationToken);

@@ -10,7 +10,8 @@ public sealed record PrescriptionItemInputDto(
     string? Dose,
     string? Frequency,
     string? Duration,
-    string? Notes);
+    string? Notes,
+    Guid? MedicationCatalogId = null);
 
 public sealed record PrescriptionItemDto(
     Guid Id,
@@ -19,7 +20,8 @@ public sealed record PrescriptionItemDto(
     string Dose,
     string Frequency,
     string Duration,
-    string? Notes);
+    string? Notes,
+    Guid? MedicationCatalogId = null);
 
 public sealed record PrescriptionAuditEventDto(
     Guid Id,
@@ -83,7 +85,8 @@ public sealed record PrescriptionDto(
                     i.Dose,
                     i.Frequency,
                     i.Duration,
-                    i.Notes))
+                    i.Notes,
+                    i.MedicationCatalogId))
                 .ToList(),
             rx.GeneralInstructions,
             Gmt6Clock.FormatIsoGmt6(rx.CreatedAtUtc),
@@ -121,7 +124,8 @@ public sealed record PrescriptionDto(
                 i.Dose ?? string.Empty,
                 i.Frequency ?? string.Empty,
                 i.Duration ?? string.Empty,
-                i.Notes))
+                i.Notes,
+                i.MedicationCatalogId))
             .ToList();
     }
 }

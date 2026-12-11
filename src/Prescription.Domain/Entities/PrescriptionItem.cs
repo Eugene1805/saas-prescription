@@ -5,7 +5,8 @@ public sealed record PrescriptionItemDraft(
     string Dose,
     string Frequency,
     string Duration,
-    string? Notes);
+    string? Notes,
+    Guid? MedicationCatalogId = null);
 
 public sealed class PrescriptionItem
 {
@@ -21,7 +22,8 @@ public sealed class PrescriptionItem
         string dose,
         string frequency,
         string duration,
-        string? notes)
+        string? notes,
+        Guid? medicationCatalogId = null)
     {
         Id = id;
         PrescriptionId = prescriptionId;
@@ -31,11 +33,13 @@ public sealed class PrescriptionItem
         Frequency = frequency;
         Duration = duration;
         Notes = notes;
+        MedicationCatalogId = medicationCatalogId;
     }
 
     public Guid Id { get; private set; }
     public Guid PrescriptionId { get; private set; }
     public int SortOrder { get; private set; }
+    public Guid? MedicationCatalogId { get; private set; }
     public string Medication { get; private set; } = string.Empty;
     public string Dose { get; private set; } = string.Empty;
     public string Frequency { get; private set; } = string.Empty;

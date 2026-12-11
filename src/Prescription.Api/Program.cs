@@ -99,6 +99,7 @@ app.UseAuthorization();
 app.MapPrescriptionOpenApi();
 app.MapHealthEndpoints();
 app.MapPrescriptionEndpoints();
+app.MapMedicationCatalogEndpoints();
 
 await app.RunAsync();
 

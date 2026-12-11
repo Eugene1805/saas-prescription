@@ -228,7 +228,7 @@ public sealed class Prescription
             ? itemsOverride
             : _items
                 .OrderBy(i => i.SortOrder)
-                .Select(i => new PrescriptionItemDraft(i.Medication, i.Dose, i.Frequency, i.Duration, i.Notes))
+                .Select(i => new PrescriptionItemDraft(i.Medication, i.Dose, i.Frequency, i.Duration, i.Notes, i.MedicationCatalogId))
                 .ToList();
 
         var validatedItemsResult = NormalizeItems(candidateItems, requireReadyForIssue: true);
@@ -376,7 +376,7 @@ public sealed class Prescription
 
         var copiedItems = cancelledOriginal.Items
             .OrderBy(i => i.SortOrder)
-            .Select(i => new PrescriptionItemDraft(i.Medication, i.Dose, i.Frequency, i.Duration, i.Notes))
+            .Select(i => new PrescriptionItemDraft(i.Medication, i.Dose, i.Frequency, i.Duration, i.Notes, i.MedicationCatalogId))
             .ToList();
 
         var normalized = NormalizeItems(copiedItems, requireReadyForIssue: false).Value;
@@ -468,7 +468,8 @@ public sealed class Prescription
                 item.Dose,
                 item.Frequency,
                 item.Duration,
-                item.Notes));
+                item.Notes,
+                item.MedicationCatalogId));
         }
     }
 
@@ -522,7 +523,8 @@ public sealed class Prescription
                     400);
             }
 
-            normalized.Add(new PrescriptionItemDraft(medication, dose, frequency, duration, notes));
+            var catalogId = raw.MedicationCatalogId == Guid.Empty ? null : raw.MedicationCatalogId;
+            normalized.Add(new PrescriptionItemDraft(medication, dose, frequency, duration, notes, catalogId));
         }
 
         return Result<IReadOnlyList<PrescriptionItemDraft>>.Success(normalized);

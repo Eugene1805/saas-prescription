@@ -1,4 +1,21 @@
 services:
+  prescription-global-db:
+    image: postgres:17-alpine
+    container_name: vital-prescription-global-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_GLOBAL_DB:-vital_prescription_global}
+      POSTGRES_USER: ${POSTGRES_GLOBAL_USER:-vital_prescription_global}
+      POSTGRES_PASSWORD: ${POSTGRES_GLOBAL_PASSWORD:-vital_prescription_global_dev}
+    ports:
+      - "127.0.0.1:5447:5432"
+    volumes:
+      - prescription_global_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_GLOBAL_USER:-vital_prescription_global} -d ${POSTGRES_GLOBAL_DB:-vital_prescription_global}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   prescription-norte-db:
     image: postgres:17-alpine
     container_name: vital-prescription-norte-db
@@ -56,6 +73,8 @@ services:
       dockerfile: Dockerfile
     container_name: vital-prescription-api
     depends_on:
+      prescription-global-db:
+        condition: service_healthy
       prescription-norte-db:
         condition: service_healthy
       prescription-valle-db:
@@ -64,6 +83,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__PrescriptionGlobalDb: Host=prescription-global-db;Port=5432;Database=${POSTGRES_GLOBAL_DB:-vital_prescription_global};Username=${POSTGRES_GLOBAL_USER:-vital_prescription_global};Password=${POSTGRES_GLOBAL_PASSWORD:-vital_prescription_global_dev}
       TenantDatabases__Connections__10000000-0000-0000-0000-000000000001: Host=prescription-norte-db;Port=5432;Database=${POSTGRES_NORTE_DB:-vital_prescription_norte};Username=${POSTGRES_NORTE_USER:-vital_prescription_norte};Password=${POSTGRES_NORTE_PASSWORD:?Set POSTGRES_NORTE_PASSWORD in .env}
       TenantDatabases__Connections__10000000-0000-0000-0000-000000000002: Host=prescription-valle-db;Port=5432;Database=${POSTGRES_VALLE_DB:-vital_prescription_valle};Username=${POSTGRES_VALLE_USER:-vital_prescription_valle};Password=${POSTGRES_VALLE_PASSWORD:?Set POSTGRES_VALLE_PASSWORD in .env}
       TenantDatabases__Connections__10000000-0000-0000-0000-000000000003: Host=prescription-aurora-db;Port=5432;Database=${POSTGRES_AURORA_DB:-vital_prescription_aurora};Username=${POSTGRES_AURORA_USER:-vital_prescription_aurora};Password=${POSTGRES_AURORA_PASSWORD:?Set POSTGRES_AURORA_PASSWORD in .env}
@@ -81,6 +101,7 @@ services:
       - "127.0.0.1:8086:8080"
 
 volumes:
+  prescription_global_pgdata:
   prescription_norte_pgdata:
   prescription_valle_pgdata:
   prescription_aurora_pgdata:
